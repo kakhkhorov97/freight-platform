@@ -500,7 +500,14 @@ Shippers can list and post loads on **My loads**, using the same corridor
 places and Tashkent-time inputs. The form takes pickup and delivery places, a
 whole-kilogram weight, and the pickup window. Loads are shown earliest pickup
 first. The API's `loads` query also returns all loads, so the client filters
-them to the signed-in shipper. The remaining pages are placeholders.
+them to the signed-in shipper.
+
+All roles can view **Matches**. The API scopes matches to the assigned driver,
+the shipper, or an administrator. Each row shows the load's route, weight, and
+pickup window, the trip's route and departure, and the confirmation status
+from the viewer's side. Matches are shown newest first. The page is read-only
+because the API has no confirmation mutation yet. The administrator **Users**
+page is still a placeholder.
 
 Start PostgreSQL and the API first, then run from the project root:
 

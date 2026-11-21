@@ -16,7 +16,7 @@ export interface Load {
 const PAGE_SIZE = 100; // The API's maximum list limit.
 const MAX_PAGES = 20;
 
-const loadFields = `
+export const loadFields = `
   id
   shipperId
   pickup { coordinates }

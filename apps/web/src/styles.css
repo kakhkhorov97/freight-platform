@@ -471,6 +471,40 @@ body {
   background: var(--notice-bg);
 }
 
+.notice--spaced {
+  margin-bottom: 16px;
+}
+
+/* Match status: confirmed, needs the viewer's action, or waiting on the other side. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pill::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pill--final {
+  color: var(--ok);
+}
+
+.pill--action {
+  color: var(--accent);
+}
+
+.pill--wait {
+  color: var(--wait);
+}
+
 .plate {
   display: inline-block;
   padding: 2px 8px;

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { LoadsPage } from "./LoadsPage";
+import { MatchesPage } from "./MatchesPage";
 import { TripsPage } from "./TripsPage";
 import { TrucksPage } from "./TrucksPage";
 import type { CurrentUser, UserRole } from "./user";
@@ -143,6 +144,12 @@ export function Workspace({
           <LoadsPage
             token={token}
             userId={user.id}
+            onSessionEnded={onSessionEnded}
+          />
+        ) : current.id === "matches" ? (
+          <MatchesPage
+            token={token}
+            role={user.role}
             onSessionEnded={onSessionEnded}
           />
         ) : (

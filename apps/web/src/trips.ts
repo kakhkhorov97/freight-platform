@@ -15,7 +15,7 @@ export interface Trip {
 const PAGE_SIZE = 100; // The API's maximum list limit.
 const MAX_PAGES = 20;
 
-const tripFields = `
+export const tripFields = `
   id
   truckId
   origin { coordinates }
