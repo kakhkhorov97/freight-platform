@@ -12,9 +12,14 @@ import {
 import { Load } from "../loads/load.entity";
 import { Trip } from "../trips/trip.entity";
 
+/** Both sides have confirmed; trips and loads may each have one such match. */
+const FINAL = `"driver_confirmed_at" IS NOT NULL AND "shipper_confirmed_at" IS NOT NULL`;
+
 @Entity("matches")
 @Unique("UQ_matches_trip_load", ["tripId", "loadId"])
 @Index("IDX_matches_load_id", ["loadId"])
+@Index("UQ_matches_final_trip", ["tripId"], { unique: true, where: FINAL })
+@Index("UQ_matches_final_load", ["loadId"], { unique: true, where: FINAL })
 export class Match {
   @PrimaryGeneratedColumn("uuid", { primaryKeyConstraintName: "PK_matches_id" })
   id!: string;

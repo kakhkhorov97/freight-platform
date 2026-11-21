@@ -1,5 +1,5 @@
 import { ParseUUIDPipe } from "@nestjs/common";
-import { Args, ID, Query, Resolver } from "@nestjs/graphql";
+import { Args, ID, Mutation, Query, Resolver } from "@nestjs/graphql";
 import { CurrentUser } from "../auth/auth.context";
 import type { Principal } from "../auth/auth.service";
 import { PaginationArgs, validatePagination } from "../graphql/pagination.args";
@@ -17,6 +17,17 @@ export class MatchesResolver {
   ): Promise<MatchModel[]> {
     validatePagination(page);
     return this.service.list(page.limit, page.offset, principal);
+  }
+
+  @Mutation(() => MatchModel, {
+    description:
+      "Confirms the caller's side of a match: the trip's driver or the load's shipper.",
+  })
+  confirmMatch(
+    @Args("id", { type: () => ID }, ParseUUIDPipe) id: string,
+    @CurrentUser() principal: Principal,
+  ): Promise<MatchModel> {
+    return this.service.confirm(id, principal);
   }
 
   @Query(() => MatchModel, { nullable: true })

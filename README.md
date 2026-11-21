@@ -150,7 +150,8 @@ npm run migration:create -- src/database/migrations/DescriptiveName
 
 The path is relative to `apps/api`. This creates a timestamped TypeScript file;
 implement and review its `up` and `down` methods before running it. The schema migrations
-create the users, trucks, trips, loads, matches, and session tables. Keep applied migrations immutable.
+create the users, trucks, trips, loads, matches, and session tables, plus the
+final-match exclusivity indexes. Keep applied migrations immutable.
 
 ## User schema
 
@@ -221,6 +222,20 @@ Use these mutations on the local GraphQL endpoint:
 
 Location inputs take `longitude` and `latitude` as separate numbers. Send times
 as ISO 8601 timestamps with a timezone. Capacity and weight use whole kilograms.
+
+### Confirm matches
+
+`confirmMatch(id: ID!)` records the caller's side of a match and returns it.
+The driver who owns the trip's truck sets `driverConfirmedAt`, and the shipper
+who owns the load sets `shipperConfirmedAt`, using the database's current time.
+Administrators cannot confirm. A match the caller cannot read returns a
+not-found error. Confirming the same side again keeps the first timestamp.
+
+A trip and a load can each belong to at most one final match. Partial unique
+indexes enforce this in the database, including under concurrent requests.
+Other proposals for the same trip or load may stay unconfirmed or
+half-confirmed, but the confirmation that would finalise a second match is
+rejected with a conflict error. Confirmations cannot be withdrawn yet.
 
 ## Matching core
 

@@ -181,6 +181,26 @@ test("trip and load points round-trip and their windows and weight are enforced"
   expect((await matches.findOneByOrFail({ id: match.id })).isFinal).toBe(false);
   await matches.update(match.id, { shipperConfirmedAt: end });
   expect((await matches.findOneByOrFail({ id: match.id })).isFinal).toBe(true);
+  const final = { driverConfirmedAt: start, shipperConfirmedAt: end };
+  const otherTrip = await trips.save({ ...trip });
+  const otherLoad = await loads.save({ ...load });
+  await expect(
+    matches.insert({ tripId: otherTrip.id, loadId: savedLoad.id, ...final }),
+  ).rejects.toMatchObject({
+    driverError: { constraint: "UQ_matches_final_load" },
+  });
+  await expect(
+    matches.insert({ tripId: savedTrip.id, loadId: otherLoad.id, ...final }),
+  ).rejects.toMatchObject({
+    driverError: { constraint: "UQ_matches_final_trip" },
+  });
+  // Unconfirmed or half-confirmed proposals for the same trip or load remain allowed.
+  await matches.insert({
+    tripId: otherTrip.id,
+    loadId: savedLoad.id,
+    driverConfirmedAt: start,
+  });
+  await matches.insert({ tripId: savedTrip.id, loadId: otherLoad.id });
 
   await expect(
     loads.insert({ ...load, pickupWindowEnd: start }),
@@ -448,11 +468,98 @@ test("GraphQL enforces authentication, ownership, and input validation", async (
     expect(await query(matchLookup, { id: match.id }, driver.token)).toEqual({
       data: { match: { isFinal: false } },
     });
-    const confirmedAt = new Date("2030-01-01T08:00:00Z");
-    await source.getRepository(Match).update(match.id, {
-      driverConfirmedAt: confirmedAt,
-      shipperConfirmedAt: confirmedAt,
+    const confirm =
+      "mutation ($id: ID!) { confirmMatch(id: $id) { id driverConfirmedAt shipperConfirmedAt isFinal } }";
+    expect(
+      (await query(confirm, { id: match.id }, outsider.token)).errors[0]
+        .message,
+    ).toMatch(/not found/i);
+    expect(
+      (await query(confirm, { id: randomUUID() }, user.token)).errors[0]
+        .message,
+    ).toMatch(/not found/i);
+    expect(
+      (
+        await query(
+          'mutation { confirmMatch(id: "invalid") { id } }',
+          {},
+          user.token,
+        )
+      ).errors,
+    ).toHaveLength(1);
+    expect((await query(confirm, { id: match.id })).errors[0].message).toMatch(
+      /valid session/,
+    );
+    const driverSide = (await query(confirm, { id: match.id }, driver.token))
+      .data.confirmMatch;
+    expect(driverSide).toMatchObject({
+      id: match.id,
+      shipperConfirmedAt: null,
+      isFinal: false,
     });
+    expect(driverSide.driverConfirmedAt).toEqual(expect.any(String));
+    expect(
+      (await query(confirm, { id: match.id }, driver.token)).data.confirmMatch,
+    ).toEqual(driverSide);
+    const bothSides = (await query(confirm, { id: match.id }, user.token)).data
+      .confirmMatch;
+    expect(bothSides).toMatchObject({
+      driverConfirmedAt: driverSide.driverConfirmedAt,
+      isFinal: true,
+    });
+    expect(bothSides.shipperConfirmedAt).toEqual(expect.any(String));
+
+    // The trip and the load are taken: a rival match can be half-confirmed
+    // but not finalised.
+    const matches = source.getRepository(Match);
+    const otherTrip = await source.getRepository(Trip).save({
+      truckId: truck.id,
+      origin: {
+        type: "Point",
+        coordinates: [origin.longitude, origin.latitude],
+      },
+      destination: {
+        type: "Point",
+        coordinates: [destination.longitude, destination.latitude],
+      },
+      departureAt: new Date(tripInput.departureAt),
+      latestArrivalAt: new Date(tripInput.latestArrivalAt),
+    });
+    const rival = await matches.save({ tripId: otherTrip.id, loadId: load.id });
+    expect(
+      (await query(confirm, { id: rival.id }, driver.token)).data.confirmMatch
+        .isFinal,
+    ).toBe(false);
+    expect(
+      (await query(confirm, { id: rival.id }, user.token)).errors[0].message,
+    ).toBe("This load already has a confirmed match");
+    expect(
+      (await matches.findOneByOrFail({ id: rival.id })).shipperConfirmedAt,
+    ).toBeNull();
+    const otherLoad = await source.getRepository(Load).save({
+      shipperId: user.id,
+      pickup: {
+        type: "Point",
+        coordinates: [origin.longitude, origin.latitude],
+      },
+      delivery: {
+        type: "Point",
+        coordinates: [destination.longitude, destination.latitude],
+      },
+      pickupWindowStart: new Date(tripInput.departureAt),
+      pickupWindowEnd: new Date(tripInput.latestArrivalAt),
+      weightKg: 300,
+    });
+    const tripRival = await matches.save({
+      tripId: trip.id,
+      loadId: otherLoad.id,
+    });
+    await query(confirm, { id: tripRival.id }, user.token);
+    expect(
+      (await query(confirm, { id: tripRival.id }, driver.token)).errors[0]
+        .message,
+    ).toBe("This trip already has a confirmed match");
+
     expect(
       await query(
         "query ($id: ID!) { match(id: $id) { isFinal } }",
@@ -501,6 +608,10 @@ test("GraphQL enforces authentication, ownership, and input validation", async (
       (await query('{ trip(id: "invalid") { id } }', {}, driver.token)).errors,
     ).toHaveLength(1);
     await repository.update(outsider.id, { role: UserRole.Admin });
+    expect(
+      (await query(confirm, { id: match.id }, outsider.token)).errors[0]
+        .message,
+    ).toMatch(/only the assigned driver or shipper/i);
     const firstPage = await query(
       "{ users(limit: 1) { id } }",
       {},
@@ -548,6 +659,11 @@ test("GraphQL enforces authentication, ownership, and input validation", async (
 }, 15000);
 
 test("migrations roll back and reapply cleanly", async () => {
+  await source.undoLastMigration();
+  const [finalIndexes] = await source.query(
+    "SELECT to_regclass('public.\"UQ_matches_final_trip\"') AS trip, to_regclass('public.\"UQ_matches_final_load\"') AS load",
+  );
+  expect(finalIndexes).toEqual({ trip: null, load: null });
   await source.undoLastMigration();
   const [sessions] = await source.query(
     "SELECT to_regclass('public.auth_sessions') AS table",
