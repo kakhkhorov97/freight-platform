@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { formatDateTime, formatKg } from "./format";
 import { errorMessage, isUnauthenticated } from "./graphql";
-import { listMatchDetails } from "./matches";
-import type { MatchDetail } from "./matches";
+import { confirmMatch, listMatchDetails } from "./matches";
+import type { Match, MatchDetail } from "./matches";
 import { placeName } from "./places";
 import type { UserRole } from "./user";
 
@@ -56,6 +56,14 @@ export function MatchesPage({
 }) {
   const [list, setList] = useState<ListState>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
+  // Only one confirmation is in flight or awaiting "Yes" at a time.
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [rowError, setRowError] = useState<{
+    id: string;
+    message: string;
+  } | null>(null);
+  const canConfirm = role !== "Admin";
 
   useEffect(() => {
     let active = true;
@@ -74,6 +82,36 @@ export function MatchesPage({
     };
   }, [token, attempt, onSessionEnded]);
 
+  function applyConfirmed(updated: Match) {
+    setList((prev) =>
+      prev.state === "ready"
+        ? {
+            state: "ready",
+            matches: prev.matches.map((m) =>
+              m.id === updated.id ? { ...m, ...updated } : m,
+            ),
+          }
+        : prev,
+    );
+  }
+
+  async function handleConfirm(id: string) {
+    setBusy(true);
+    setRowError(null);
+    try {
+      applyConfirmed(await confirmMatch(token, id));
+      setPendingId(null);
+    } catch (error) {
+      if (isUnauthenticated(error)) {
+        onSessionEnded();
+        return;
+      }
+      setRowError({ id, message: errorMessage(error) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <div className="page-head">
@@ -81,7 +119,7 @@ export function MatchesPage({
           <h1 id="page-title">Matches</h1>
           <p className="muted">
             {summaries[role]} A match is final once the driver and the shipper
-            have both confirmed.
+            have both confirmed. A confirmation cannot be withdrawn.
           </p>
         </div>
       </div>
@@ -117,10 +155,6 @@ export function MatchesPage({
 
       {list.state === "ready" && list.matches.length > 0 && (
         <>
-          <p className="notice notice--spaced">
-            Confirming a match is not available yet. The API does not offer it
-            so far.
-          </p>
           <div className="table-wrap">
             <table className="table">
               <caption className="visually-hidden">Matches</caption>
@@ -134,6 +168,11 @@ export function MatchesPage({
                   <th scope="col">Pickup window</th>
                   <th scope="col">Trip</th>
                   <th scope="col">Departs</th>
+                  {canConfirm && (
+                    <th scope="col">
+                      <span className="visually-hidden">Action</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -166,6 +205,49 @@ export function MatchesPage({
                           : "Unavailable"}
                       </td>
                       <td>{trip ? formatDateTime(trip.departureAt) : "—"}</td>
+                      {canConfirm && (
+                        <td className="cell-action">
+                          {status.tone === "action" &&
+                            (pendingId === match.id ? (
+                              <span className="confirm-ask">
+                                <button
+                                  className="button button--small"
+                                  onClick={() => void handleConfirm(match.id)}
+                                  disabled={busy}
+                                >
+                                  {busy ? "Confirming…" : "Yes, confirm"}
+                                </button>
+                                <button
+                                  className="button button--ghost button--small"
+                                  onClick={() => {
+                                    setPendingId(null);
+                                    setRowError(null);
+                                  }}
+                                  disabled={busy}
+                                >
+                                  Cancel
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                className="button button--small"
+                                onClick={() => {
+                                  setPendingId(match.id);
+                                  setRowError(null);
+                                }}
+                                disabled={busy}
+                                aria-label={`Confirm match: ${load ? `${placeName(load.pickup)} to ${placeName(load.delivery)}` : "load unavailable"}`}
+                              >
+                                Confirm
+                              </button>
+                            ))}
+                          {rowError?.id === match.id && (
+                            <p className="error error--inline" role="alert">
+                              {rowError.message}
+                            </p>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

@@ -471,8 +471,24 @@ body {
   background: var(--notice-bg);
 }
 
-.notice--spaced {
-  margin-bottom: 16px;
+.button--small {
+  padding: 6px 12px;
+  font-size: 0.875rem;
+}
+
+.cell-action {
+  white-space: nowrap;
+}
+
+.confirm-ask {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.error--inline {
+  margin-top: 8px;
+  max-width: 260px;
+  white-space: normal;
 }
 
 /* Match status: confirmed, needs the viewer's action, or waiting on the other side. */

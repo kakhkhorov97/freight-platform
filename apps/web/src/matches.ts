@@ -24,6 +24,16 @@ const PAGE_SIZE = 100; // The API's maximum list limit.
 const MAX_PAGES = 20;
 const LOOKUP_BATCH = 50; // Trip or load lookups sent in one request.
 
+const matchFields = `
+  id
+  tripId
+  loadId
+  driverConfirmedAt
+  shipperConfirmedAt
+  isFinal
+  createdAt
+`;
+
 /**
  * Lists the matches the signed-in user may see, newest first. The API scopes
  * `matches` to the assigned driver, the shipper, or an administrator.
@@ -35,13 +45,7 @@ async function listMatches(token: string): Promise<Match[]> {
       `
         query Matches($limit: Int!, $offset: Int!) {
           matches(limit: $limit, offset: $offset) {
-            id
-            tripId
-            loadId
-            driverConfirmedAt
-            shipperConfirmedAt
-            isFinal
-            createdAt
+            ${matchFields}
           }
         }
       `,
@@ -110,4 +114,23 @@ export async function listMatchDetails(token: string): Promise<MatchDetail[]> {
       load: loads.get(match.loadId) ?? null,
     }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/**
+ * Confirms the signed-in user's side of a match. The API decides the side
+ * from the role and rejects a match whose trip or load is already taken.
+ */
+export async function confirmMatch(token: string, id: string): Promise<Match> {
+  const data = await graphql<{ confirmMatch: Match }>(
+    `
+      mutation ConfirmMatch($id: ID!) {
+        confirmMatch(id: $id) {
+          ${matchFields}
+        }
+      }
+    `,
+    { id },
+    token,
+  );
+  return data.confirmMatch;
 }
