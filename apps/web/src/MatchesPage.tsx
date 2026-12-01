@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { formatDateTime, formatKg } from "./format";
 import { errorMessage, isUnauthenticated } from "./graphql";
-import { confirmMatch, listMatchDetails } from "./matches";
+import {
+  confirmMatch,
+  listMatchDetails,
+  withdrawMatchConfirmation,
+} from "./matches";
 import type { Match, MatchDetail } from "./matches";
 import { placeName } from "./places";
 import type { UserRole } from "./user";
@@ -56,9 +60,11 @@ export function MatchesPage({
 }) {
   const [list, setList] = useState<ListState>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
-  // Only one confirmation is in flight or awaiting "Yes" at a time.
+  // Only one confirmation awaits "Yes" at a time, and only one request is in
+  // flight at a time.
   const [pendingId, setPendingId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const busy = busyId !== null;
   const [rowError, setRowError] = useState<{
     id: string;
     message: string;
@@ -82,7 +88,7 @@ export function MatchesPage({
     };
   }, [token, attempt, onSessionEnded]);
 
-  function applyConfirmed(updated: Match) {
+  function applyUpdated(updated: Match) {
     setList((prev) =>
       prev.state === "ready"
         ? {
@@ -95,11 +101,14 @@ export function MatchesPage({
     );
   }
 
-  async function handleConfirm(id: string) {
-    setBusy(true);
+  async function runAction(
+    id: string,
+    action: (token: string, id: string) => Promise<Match>,
+  ) {
+    setBusyId(id);
     setRowError(null);
     try {
-      applyConfirmed(await confirmMatch(token, id));
+      applyUpdated(await action(token, id));
       setPendingId(null);
     } catch (error) {
       if (isUnauthenticated(error)) {
@@ -108,7 +117,7 @@ export function MatchesPage({
       }
       setRowError({ id, message: errorMessage(error) });
     } finally {
-      setBusy(false);
+      setBusyId(null);
     }
   }
 
@@ -119,7 +128,8 @@ export function MatchesPage({
           <h1 id="page-title">Matches</h1>
           <p className="muted">
             {summaries[role]} A match is final once the driver and the shipper
-            have both confirmed. A confirmation cannot be withdrawn.
+            have both confirmed; until then, either side can withdraw its
+            confirmation. A final match cannot be withdrawn.
           </p>
         </div>
       </div>
@@ -179,6 +189,9 @@ export function MatchesPage({
                 {list.matches.map((match) => {
                   const status = matchStatus(match, role);
                   const { load, trip } = match;
+                  const routeLabel = load
+                    ? `${placeName(load.pickup)} to ${placeName(load.delivery)}`
+                    : "load unavailable";
                   return (
                     <tr key={match.id}>
                       <td>
@@ -212,7 +225,9 @@ export function MatchesPage({
                               <span className="confirm-ask">
                                 <button
                                   className="button button--small"
-                                  onClick={() => void handleConfirm(match.id)}
+                                  onClick={() =>
+                                    void runAction(match.id, confirmMatch)
+                                  }
                                   disabled={busy}
                                 >
                                   {busy ? "Confirming…" : "Yes, confirm"}
@@ -236,11 +251,28 @@ export function MatchesPage({
                                   setRowError(null);
                                 }}
                                 disabled={busy}
-                                aria-label={`Confirm match: ${load ? `${placeName(load.pickup)} to ${placeName(load.delivery)}` : "load unavailable"}`}
+                                aria-label={`Confirm match: ${routeLabel}`}
                               >
                                 Confirm
                               </button>
                             ))}
+                          {status.tone === "wait" && (
+                            <button
+                              className="button button--ghost button--small"
+                              onClick={() =>
+                                void runAction(
+                                  match.id,
+                                  withdrawMatchConfirmation,
+                                )
+                              }
+                              disabled={busy}
+                              aria-label={`Withdraw confirmation: ${routeLabel}`}
+                            >
+                              {busyId === match.id
+                                ? "Withdrawing…"
+                                : "Withdraw"}
+                            </button>
+                          )}
                           {rowError?.id === match.id && (
                             <p className="error error--inline" role="alert">
                               {rowError.message}

@@ -526,9 +526,11 @@ All roles can view **Matches**. The API scopes matches to the assigned driver,
 the shipper, or an administrator. Each row shows the load's route, weight, and
 pickup window, the trip's route and departure, and the confirmation status
 from the viewer's side. Matches are shown newest first. Drivers and shippers
-confirm their side with **Confirm**, then **Yes, confirm**, because a
-confirmation cannot be withdrawn. If the trip or load already has a confirmed
-match, the API's conflict message appears on that row. Administrators can view
+confirm their side with **Confirm**, then **Yes, confirm**, because the second
+confirmation makes the match final and binding. While a match waits for the
+other side, **Withdraw** clears the viewer's confirmation in one click. If the
+trip or load already has a confirmed match, or the match became final before a
+withdrawal, the API's conflict message appears on that row. Administrators can view
 matches but not confirm them. The administrator **Users**
 page is still a placeholder.
 
