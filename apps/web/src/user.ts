@@ -24,3 +24,9 @@ export async function fetchMe(token: string): Promise<CurrentUser> {
   );
   return data.me;
 }
+
+export const roleLabel: Record<UserRole, string> = {
+  Driver: "Driver",
+  Shipper: "Shipper",
+  Admin: "Administrator",
+};

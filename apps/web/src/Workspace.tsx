@@ -3,7 +3,9 @@ import { LoadsPage } from "./LoadsPage";
 import { MatchesPage } from "./MatchesPage";
 import { TripsPage } from "./TripsPage";
 import { TrucksPage } from "./TrucksPage";
+import { roleLabel } from "./user";
 import type { CurrentUser, UserRole } from "./user";
+import { UsersPage } from "./UsersPage";
 
 interface PageDef {
   id: string;
@@ -12,7 +14,7 @@ interface PageDef {
   summary: string;
 }
 
-// Pages are listed per role; each one is filled in by a later step.
+// Pages are listed per role.
 const pages: Record<UserRole, PageDef[]> = {
   Driver: [
     {
@@ -66,12 +68,6 @@ const pages: Record<UserRole, PageDef[]> = {
       summary: "Every proposed and confirmed match on the platform.",
     },
   ],
-};
-
-const roleLabel: Record<UserRole, string> = {
-  Driver: "Driver",
-  Shipper: "Shipper",
-  Admin: "Administrator",
 };
 
 /** Keeps the selected page in the URL hash so a reload stays on it. */
@@ -144,6 +140,12 @@ export function Workspace({
           <LoadsPage
             token={token}
             userId={user.id}
+            onSessionEnded={onSessionEnded}
+          />
+        ) : user.role === "Admin" && current.id === "users" ? (
+          <UsersPage
+            token={token}
+            currentUserId={user.id}
             onSessionEnded={onSessionEnded}
           />
         ) : current.id === "matches" ? (

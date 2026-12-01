@@ -531,8 +531,12 @@ confirmation makes the match final and binding. While a match waits for the
 other side, **Withdraw** clears the viewer's confirmation in one click. If the
 trip or load already has a confirmed match, or the match became final before a
 withdrawal, the API's conflict message appears on that row. Administrators can view
-matches but not confirm them. The administrator **Users**
-page is still a placeholder.
+matches but not confirm them.
+
+Administrators can view **Users**: every account's display name, role, and
+join date, newest first. A role filter shows drivers, shippers, or
+administrators, with a count for each. The page is read-only and does not show
+email addresses, which the API does not expose.
 
 Start PostgreSQL and the API first, then run from the project root:
 
