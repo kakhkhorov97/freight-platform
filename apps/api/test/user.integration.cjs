@@ -501,13 +501,42 @@ test("GraphQL enforces authentication, ownership, and input validation", async (
     expect(
       (await query(confirm, { id: match.id }, driver.token)).data.confirmMatch,
     ).toEqual(driverSide);
+
+    // Before the match is final, a side can withdraw and confirm again.
+    const withdraw =
+      "mutation ($id: ID!) { withdrawMatchConfirmation(id: $id) { id driverConfirmedAt shipperConfirmedAt isFinal } }";
+    expect(
+      (await query(withdraw, { id: match.id }, outsider.token)).errors[0]
+        .message,
+    ).toMatch(/not found/i);
+    const unconfirmed = {
+      id: match.id,
+      driverConfirmedAt: null,
+      shipperConfirmedAt: null,
+      isFinal: false,
+    };
+    expect(
+      (await query(withdraw, { id: match.id }, driver.token)).data
+        .withdrawMatchConfirmation,
+    ).toEqual(unconfirmed);
+    expect(
+      (await query(withdraw, { id: match.id }, user.token)).data
+        .withdrawMatchConfirmation,
+    ).toEqual(unconfirmed);
+    expect(
+      (await query(confirm, { id: match.id }, driver.token)).data.confirmMatch
+        .driverConfirmedAt,
+    ).toEqual(expect.any(String));
     const bothSides = (await query(confirm, { id: match.id }, user.token)).data
       .confirmMatch;
     expect(bothSides).toMatchObject({
-      driverConfirmedAt: driverSide.driverConfirmedAt,
+      driverConfirmedAt: expect.any(String),
       isFinal: true,
     });
     expect(bothSides.shipperConfirmedAt).toEqual(expect.any(String));
+    expect(
+      (await query(withdraw, { id: match.id }, driver.token)).errors[0].message,
+    ).toBe("A confirmed match cannot be withdrawn");
 
     // The trip and the load are taken: a rival match can be half-confirmed
     // but not finalised.

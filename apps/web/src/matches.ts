@@ -134,3 +134,25 @@ export async function confirmMatch(token: string, id: string): Promise<Match> {
   );
   return data.confirmMatch;
 }
+
+/**
+ * Withdraws the signed-in user's confirmation from a match that is not final
+ * yet. The API rejects withdrawing from a final match.
+ */
+export async function withdrawMatchConfirmation(
+  token: string,
+  id: string,
+): Promise<Match> {
+  const data = await graphql<{ withdrawMatchConfirmation: Match }>(
+    `
+      mutation WithdrawMatchConfirmation($id: ID!) {
+        withdrawMatchConfirmation(id: $id) {
+          ${matchFields}
+        }
+      }
+    `,
+    { id },
+    token,
+  );
+  return data.withdrawMatchConfirmation;
+}

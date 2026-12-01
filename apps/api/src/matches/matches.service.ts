@@ -16,6 +16,8 @@ const finalConflicts: Record<string, string> = {
   UQ_matches_final_load: "This load already has a confirmed match",
 };
 
+const finalWithdrawal = "A confirmed match cannot be withdrawn";
+
 @Injectable()
 export class MatchesService {
   constructor(
@@ -43,26 +45,36 @@ export class MatchesService {
   }
 
   /**
+   * Resolves the caller's side of a visible match. Only drivers and
+   * shippers have a side; visibility doubles as the ownership check, so a
+   * match the caller cannot see is reported as missing.
+   */
+  private async ownSide(
+    id: string,
+    principal: Principal,
+    action: string,
+  ): Promise<{ match: Match; driverSide: boolean }> {
+    if (
+      principal.role !== UserRole.Driver &&
+      principal.role !== UserRole.Shipper
+    ) {
+      throw new ForbiddenException(
+        `Only the assigned driver or shipper can ${action} a match`,
+      );
+    }
+    const match = await this.findById(id, principal);
+    if (!match) throw new NotFoundException("Match not found");
+    return { match, driverSide: principal.role === UserRole.Driver };
+  }
+
+  /**
    * Records the caller's confirmation: the trip's driver confirms the driver
    * side, the load's shipper the shipper side. Repeating a confirmation keeps
    * the first timestamp. The database rejects the confirmation that would
    * give a trip or load a second final match.
    */
   async confirm(id: string, principal: Principal): Promise<Match> {
-    if (
-      principal.role !== UserRole.Driver &&
-      principal.role !== UserRole.Shipper
-    ) {
-      throw new ForbiddenException(
-        "Only the assigned driver or shipper can confirm a match",
-      );
-    }
-    // Visibility doubles as the ownership check; hide matches the caller
-    // cannot see rather than revealing that they exist.
-    const match = await this.findById(id, principal);
-    if (!match) throw new NotFoundException("Match not found");
-
-    const driverSide = principal.role === UserRole.Driver;
+    const { match, driverSide } = await this.ownSide(id, principal, "confirm");
     if (driverSide ? match.driverConfirmedAt : match.shipperConfirmedAt) {
       return match;
     }
@@ -85,6 +97,33 @@ export class MatchesService {
       if (conflict) throw new ConflictException(conflict);
       throw error;
     }
+    return this.repository.findOneByOrFail({ id });
+  }
+
+  /**
+   * Clears the caller's confirmation while the match is not final yet.
+   * Withdrawing an unconfirmed side is a no-op. A final match is binding,
+   * so withdrawing from it is rejected with a conflict.
+   */
+  async withdraw(id: string, principal: Principal): Promise<Match> {
+    const { match, driverSide } = await this.ownSide(
+      id,
+      principal,
+      "withdraw from",
+    );
+    if (match.isFinal) throw new ConflictException(finalWithdrawal);
+    if (!(driverSide ? match.driverConfirmedAt : match.shipperConfirmedAt)) {
+      return match;
+    }
+    // Clear only while the other side is still empty, so a confirmation
+    // racing with this request cannot leave a final match half-withdrawn.
+    const result = await this.repository.update(
+      driverSide
+        ? { id, shipperConfirmedAt: IsNull() }
+        : { id, driverConfirmedAt: IsNull() },
+      driverSide ? { driverConfirmedAt: null } : { shipperConfirmedAt: null },
+    );
+    if (result.affected === 0) throw new ConflictException(finalWithdrawal);
     return this.repository.findOneByOrFail({ id });
   }
 }

@@ -235,7 +235,12 @@ A trip and a load can each belong to at most one final match. Partial unique
 indexes enforce this in the database, including under concurrent requests.
 Other proposals for the same trip or load may stay unconfirmed or
 half-confirmed, but the confirmation that would finalise a second match is
-rejected with a conflict error. Confirmations cannot be withdrawn yet.
+rejected with a conflict error.
+
+`withdrawMatchConfirmation(id: ID!)` clears the caller's side of a match that
+is not final yet and returns it. Withdrawing an unconfirmed side changes
+nothing. A final match is binding: withdrawing from it is rejected with a
+conflict error, including when the other side confirms concurrently.
 
 ## Matching core
 
