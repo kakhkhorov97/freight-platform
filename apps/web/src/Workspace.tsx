@@ -137,11 +137,7 @@ export function Workspace({
         ) : user.role === "Driver" && current.id === "trips" ? (
           <TripsPage token={token} onSessionEnded={onSessionEnded} />
         ) : user.role === "Shipper" && current.id === "loads" ? (
-          <LoadsPage
-            token={token}
-            userId={user.id}
-            onSessionEnded={onSessionEnded}
-          />
+          <LoadsPage token={token} onSessionEnded={onSessionEnded} />
         ) : user.role === "Admin" && current.id === "users" ? (
           <UsersPage
             token={token}

@@ -433,9 +433,39 @@ test("GraphQL enforces authentication, ownership, and input validation", async (
         )
       ).errors,
     ).toHaveLength(1);
+    // Lists hold only the caller's own records, and another party's trip or
+    // load is hidden until a match links it to the caller.
+    const crossReads =
+      "query ($trip: ID!, $load: ID!) { trip(id: $trip) { id } load(id: $load) { id } trips { id } loads { id } }";
+    const ids = { trip: trip.id, load: load.id };
+    expect(await query(crossReads, ids, user.token)).toEqual({
+      data: {
+        trip: null,
+        load: { id: load.id },
+        trips: [],
+        loads: [{ id: load.id }],
+      },
+    });
+    const driverReads = (await query(crossReads, ids, driver.token)).data;
+    expect(driverReads).toMatchObject({
+      trip: { id: trip.id },
+      load: null,
+      loads: [],
+    });
+    expect(driverReads.trips).toContainEqual({ id: trip.id });
     const match = await source.getRepository(Match).save({
       tripId: trip.id,
       loadId: load.id,
+    });
+    expect((await query(crossReads, ids, user.token)).data.trip).toEqual({
+      id: trip.id,
+    });
+    expect((await query(crossReads, ids, driver.token)).data).toMatchObject({
+      load: { id: load.id },
+      loads: [],
+    });
+    expect(await query(crossReads, ids, outsider.token)).toEqual({
+      data: { trip: null, load: null, trips: [], loads: [] },
     });
     const details = await query(
       "query ($load: ID!, $match: ID!) { load(id: $load) { id shipperId weightKg } match(id: $match) { id tripId loadId driverConfirmedAt shipperConfirmedAt isFinal } loads { id } matches { id } }",

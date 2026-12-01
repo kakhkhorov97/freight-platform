@@ -201,8 +201,12 @@ Existing user rows retain their records and need explicit credential setup.
 Administrators can list users and inspect any profile. Other users can read
 their own profile. Any signed-in user can call `me { id displayName role }` to
 read the account that owns the current session. Truck reads are scoped to the owner or an administrator.
-Trip and Load reads are available to authenticated users. Match reads are scoped
-to the assigned driver, shipper, or an administrator.
+The `trips` and `loads` lists return the caller's own records: a driver's
+trips on their trucks, or a shipper's loads. Administrators see every record.
+`trip(id)` and `load(id)` also allow the other party of a match, so a shipper
+can read a trip matched with their load, and a driver a matched load. Other
+callers receive `null`. Match reads are scoped to the assigned driver, shipper,
+or an administrator.
 
 List queries accept `limit` (1–100, default 20) and `offset` (default 0), ordered
 by UUID. Trip and Load point coordinates use longitude, latitude order.
@@ -513,14 +517,12 @@ Drivers can list and post return trips on **My trips**. The form picks one of
 the driver's trucks and an origin and destination from approximate city centres
 on the corridor: Tashkent, Gulistan, Jizzakh, and Samarkand. Departure and
 latest arrival are entered in Tashkent time (UTC+5) and sent with that offset.
-Trips are shown soonest departure first. The API's `trips` query returns all
-trips, so the client filters them to the driver's own trucks.
+Trips are shown soonest departure first.
 
 Shippers can list and post loads on **My loads**, using the same corridor
 places and Tashkent-time inputs. The form takes pickup and delivery places, a
 whole-kilogram weight, and the pickup window. Loads are shown earliest pickup
-first. The API's `loads` query also returns all loads, so the client filters
-them to the signed-in shipper.
+first.
 
 All roles can view **Matches**. The API scopes matches to the assigned driver,
 the shipper, or an administrator. Each row shows the load's route, weight, and

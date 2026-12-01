@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { formatDateTime, formatKg } from "./format";
 import { errorMessage, isUnauthenticated } from "./graphql";
-import { createLoad, listLoadsForShipper } from "./loads";
+import { createLoad, listMyLoads } from "./loads";
 import type { Load } from "./loads";
 import { corridorPlaces, placeName, tashkentLocalToIso } from "./places";
 
@@ -15,11 +15,9 @@ type ListState =
 
 export function LoadsPage({
   token,
-  userId,
   onSessionEnded,
 }: {
   token: string;
-  userId: string;
   onSessionEnded: () => void;
 }) {
   const [list, setList] = useState<ListState>({ state: "loading" });
@@ -30,7 +28,7 @@ export function LoadsPage({
   useEffect(() => {
     let active = true;
     setList({ state: "loading" });
-    listLoadsForShipper(token, userId)
+    listMyLoads(token)
       .then((loads) => {
         if (!active) return;
         setList({ state: "ready", loads });
@@ -44,7 +42,7 @@ export function LoadsPage({
     return () => {
       active = false;
     };
-  }, [token, userId, attempt, onSessionEnded]);
+  }, [token, attempt, onSessionEnded]);
 
   function handleCreated(load: Load) {
     setList((prev) => ({

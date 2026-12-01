@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { formatDateTime, formatKg } from "./format";
 import { errorMessage, isUnauthenticated } from "./graphql";
 import { corridorPlaces, placeName, tashkentLocalToIso } from "./places";
-import { createTrip, listTripsForTrucks } from "./trips";
+import { createTrip, listMyTrips } from "./trips";
 import type { Trip } from "./trips";
 import { listTrucks } from "./trucks";
 import type { Truck } from "./trucks";
@@ -28,15 +28,8 @@ export function TripsPage({
   useEffect(() => {
     let active = true;
     setList({ state: "loading" });
-    (async () => {
-      const trucks = await listTrucks(token);
-      const trips =
-        trucks.length === 0
-          ? []
-          : await listTripsForTrucks(token, new Set(trucks.map((t) => t.id)));
-      return { trucks, trips };
-    })()
-      .then(({ trucks, trips }) => {
+    Promise.all([listTrucks(token), listMyTrips(token)])
+      .then(([trucks, trips]) => {
         if (!active) return;
         setList({ state: "ready", trucks, trips });
         if (trucks.length > 0 && trips.length === 0) setFormOpen(true);

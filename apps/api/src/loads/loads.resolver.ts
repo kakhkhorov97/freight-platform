@@ -22,15 +22,19 @@ export class LoadsResolver {
   }
 
   @Query(() => [LoadModel])
-  loads(@Args() page: PaginationArgs): Promise<LoadModel[]> {
+  loads(
+    @Args() page: PaginationArgs,
+    @CurrentUser() principal: Principal,
+  ): Promise<LoadModel[]> {
     validatePagination(page);
-    return this.service.list(page.limit, page.offset);
+    return this.service.list(page.limit, page.offset, principal);
   }
 
   @Query(() => LoadModel, { nullable: true })
   load(
     @Args("id", { type: () => ID }, ParseUUIDPipe) id: string,
+    @CurrentUser() principal: Principal,
   ): Promise<LoadModel | null> {
-    return this.service.findById(id);
+    return this.service.findById(id, principal);
   }
 }

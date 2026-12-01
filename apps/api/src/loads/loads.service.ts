@@ -1,11 +1,13 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import type { Principal } from "../auth/auth.service";
 import {
   parseTimeWindow,
   validatePositiveKg,
 } from "../graphql/creation-validation";
 import { toGeoPoint } from "../graphql/geo-point";
+import { Match } from "../matches/match.entity";
 import { User, UserRole } from "../users/user.entity";
 import { CreateLoadInput } from "./create-load.input";
 import { Load } from "./load.entity";
@@ -42,15 +44,37 @@ export class LoadsService {
     );
   }
 
-  list(limit: number, offset: number): Promise<Load[]> {
+  /** Lists the shipper's own loads; administrators see every load. */
+  list(limit: number, offset: number, principal: Principal): Promise<Load[]> {
     return this.repository.find({
+      where:
+        principal.role === UserRole.Admin ? {} : { shipperId: principal.id },
       take: limit,
       skip: offset,
       order: { id: "ASC" },
     });
   }
 
-  findById(id: string): Promise<Load | null> {
-    return this.repository.findOneBy({ id });
+  /**
+   * Finds a load visible to the caller: an administrator, the shipper who
+   * owns it, or a driver whose trip has a match with it. Other callers get
+   * null, so they cannot tell whether the load exists.
+   */
+  async findById(id: string, principal: Principal): Promise<Load | null> {
+    const load = await this.repository.findOneBy({ id });
+    if (
+      !load ||
+      principal.role === UserRole.Admin ||
+      load.shipperId === principal.id
+    ) {
+      return load;
+    }
+    const matched =
+      principal.role === UserRole.Driver &&
+      (await this.repository.manager.existsBy(Match, {
+        loadId: id,
+        trip: { truck: { driverId: principal.id } },
+      }));
+    return matched ? load : null;
   }
 }

@@ -23,15 +23,19 @@ export class TripsResolver {
   }
 
   @Query(() => [TripModel])
-  trips(@Args() page: PaginationArgs): Promise<TripModel[]> {
+  trips(
+    @Args() page: PaginationArgs,
+    @CurrentUser() principal: Principal,
+  ): Promise<TripModel[]> {
     validatePagination(page);
-    return this.service.list(page.limit, page.offset);
+    return this.service.list(page.limit, page.offset, principal);
   }
 
   @Query(() => TripModel, { nullable: true })
   trip(
     @Args("id", { type: () => ID }, ParseUUIDPipe) id: string,
+    @CurrentUser() principal: Principal,
   ): Promise<TripModel | null> {
-    return this.service.findById(id);
+    return this.service.findById(id, principal);
   }
 }

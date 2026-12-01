@@ -28,13 +28,10 @@ export const loadFields = `
 `;
 
 /**
- * Lists one shipper's loads, earliest pickup first. The API's `loads` query
- * returns every load, so this filters to the given shipper.
+ * Lists the signed-in shipper's loads, earliest pickup first. The API scopes
+ * `loads` to the shipper's own loads.
  */
-export async function listLoadsForShipper(
-  token: string,
-  shipperId: string,
-): Promise<Load[]> {
+export async function listMyLoads(token: string): Promise<Load[]> {
   const loads: Load[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const data = await graphql<{ loads: Load[] }>(
@@ -48,7 +45,7 @@ export async function listLoadsForShipper(
       { limit: PAGE_SIZE, offset: page * PAGE_SIZE },
       token,
     );
-    loads.push(...data.loads.filter((load) => load.shipperId === shipperId));
+    loads.push(...data.loads);
     if (data.loads.length < PAGE_SIZE) break;
   }
   return loads.sort((a, b) =>

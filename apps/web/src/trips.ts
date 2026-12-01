@@ -26,13 +26,10 @@ export const tripFields = `
 `;
 
 /**
- * Lists trips for the given trucks, soonest departure first. The API's
- * `trips` query returns every trip, so this filters to the driver's trucks.
+ * Lists the signed-in driver's trips, soonest departure first. The API scopes
+ * `trips` to the driver's own trucks.
  */
-export async function listTripsForTrucks(
-  token: string,
-  truckIds: ReadonlySet<string>,
-): Promise<Trip[]> {
+export async function listMyTrips(token: string): Promise<Trip[]> {
   const trips: Trip[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const data = await graphql<{ trips: Trip[] }>(
@@ -46,7 +43,7 @@ export async function listTripsForTrucks(
       { limit: PAGE_SIZE, offset: page * PAGE_SIZE },
       token,
     );
-    trips.push(...data.trips.filter((trip) => truckIds.has(trip.truckId)));
+    trips.push(...data.trips);
     if (data.trips.length < PAGE_SIZE) break;
   }
   return trips.sort((a, b) => a.departureAt.localeCompare(b.departureAt));
