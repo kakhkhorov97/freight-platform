@@ -41,6 +41,17 @@ export class MatchesResolver {
     return this.service.withdraw(id, principal);
   }
 
+  @Mutation(() => MatchModel, {
+    description:
+      "Declines a match that is not final yet, closing it for both sides.",
+  })
+  declineMatch(
+    @Args("id", { type: () => ID }, ParseUUIDPipe) id: string,
+    @CurrentUser() principal: Principal,
+  ): Promise<MatchModel> {
+    return this.service.decline(id, principal);
+  }
+
   @Query(() => MatchModel, { nullable: true })
   match(
     @Args("id", { type: () => ID }, ParseUUIDPipe) id: string,

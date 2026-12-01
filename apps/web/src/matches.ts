@@ -3,6 +3,7 @@ import { loadFields } from "./loads";
 import type { Load } from "./loads";
 import { tripFields } from "./trips";
 import type { Trip } from "./trips";
+import type { UserRole } from "./user";
 
 export interface Match {
   id: string;
@@ -10,6 +11,9 @@ export interface Match {
   loadId: string;
   driverConfirmedAt: string | null;
   shipperConfirmedAt: string | null;
+  declinedAt: string | null;
+  /** The side that declined; a declined match is closed for both sides. */
+  declinedBy: Exclude<UserRole, "Admin"> | null;
   isFinal: boolean;
   createdAt: string;
 }
@@ -30,6 +34,8 @@ const matchFields = `
   loadId
   driverConfirmedAt
   shipperConfirmedAt
+  declinedAt
+  declinedBy
   isFinal
   createdAt
 `;
@@ -155,4 +161,23 @@ export async function withdrawMatchConfirmation(
     token,
   );
   return data.withdrawMatchConfirmation;
+}
+
+/**
+ * Declines a match that is not final yet, closing it for both sides. The API
+ * rejects declining a final match.
+ */
+export async function declineMatch(token: string, id: string): Promise<Match> {
+  const data = await graphql<{ declineMatch: Match }>(
+    `
+      mutation DeclineMatch($id: ID!) {
+        declineMatch(id: $id) {
+          ${matchFields}
+        }
+      }
+    `,
+    { id },
+    token,
+  );
+  return data.declineMatch;
 }

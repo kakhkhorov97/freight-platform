@@ -619,6 +619,46 @@ test("GraphQL enforces authentication, ownership, and input validation", async (
         .message,
     ).toBe("This trip already has a confirmed match");
 
+    // Either side can decline an open match, which closes it for both.
+    const decline =
+      "mutation ($id: ID!) { declineMatch(id: $id) { id driverConfirmedAt declinedAt declinedBy isFinal } }";
+    const open = await matches.save({
+      tripId: otherTrip.id,
+      loadId: otherLoad.id,
+    });
+    await query(confirm, { id: open.id }, driver.token);
+    expect(
+      (await query(decline, { id: open.id }, outsider.token)).errors[0].message,
+    ).toMatch(/not found/i);
+    const declinedMatch = (await query(decline, { id: open.id }, user.token))
+      .data.declineMatch;
+    expect(declinedMatch).toMatchObject({
+      driverConfirmedAt: expect.any(String),
+      declinedAt: expect.any(String),
+      declinedBy: "Shipper",
+      isFinal: false,
+    });
+    expect(
+      (await query(decline, { id: open.id }, driver.token)).data.declineMatch,
+    ).toEqual(declinedMatch);
+    for (const mutation of [confirm, withdraw]) {
+      expect(
+        (await query(mutation, { id: open.id }, driver.token)).errors[0]
+          .message,
+      ).toBe("This match was declined");
+    }
+    expect(
+      (await query(decline, { id: match.id }, driver.token)).errors[0].message,
+    ).toBe("A confirmed match cannot be declined");
+    await expect(
+      matches.update(match.id, {
+        declinedAt: new Date(),
+        declinedBy: "Driver",
+      }),
+    ).rejects.toMatchObject({
+      driverError: { constraint: "CHK_matches_declined_not_final" },
+    });
+
     expect(
       await query(
         "query ($id: ID!) { match(id: $id) { isFinal } }",

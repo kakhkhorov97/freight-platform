@@ -246,6 +246,13 @@ is not final yet and returns it. Withdrawing an unconfirmed side changes
 nothing. A final match is binding: withdrawing from it is rejected with a
 conflict error, including when the other side confirms concurrently.
 
+`declineMatch(id: ID!)` closes a match that is not final yet for both sides
+and returns it. The API records `declinedAt` and `declinedBy` (`Driver` or
+`Shipper`); confirmations stay as they were. Declining an already declined
+match returns it unchanged. A declined match cannot be confirmed or withdrawn
+from, and a final match cannot be declined. Database check constraints keep a
+declined match from ever becoming final, including under concurrent requests.
+
 ## Matching core
 
 The pure TypeScript matcher accepts candidate trip and load pairs with route
@@ -530,7 +537,9 @@ pickup window, the trip's route and departure, and the confirmation status
 from the viewer's side. Matches are shown newest first. Drivers and shippers
 confirm their side with **Confirm**, then **Yes, confirm**, because the second
 confirmation makes the match final and binding. While a match waits for the
-other side, **Withdraw** clears the viewer's confirmation in one click. If the
+other side, **Withdraw** clears the viewer's confirmation in one click.
+**Decline**, then **Yes, decline**, closes an open match for both sides; the
+row then shows who declined it. If the
 trip or load already has a confirmed match, or the match became final before a
 withdrawal, the API's conflict message appears on that row. Administrators can view
 matches but not confirm them.

@@ -258,6 +258,12 @@ body {
   border: 1px solid var(--border);
 }
 
+/* Irreversible actions, such as declining a match. */
+.button--danger {
+  background: var(--bad);
+  color: #ffffff;
+}
+
 /* Signed-in layout: side navigation and the current page. */
 .workspace {
   flex: 1;
@@ -519,6 +525,10 @@ body {
 
 .pill--wait {
   color: var(--wait);
+}
+
+.pill--closed {
+  color: var(--muted);
 }
 
 .plate {

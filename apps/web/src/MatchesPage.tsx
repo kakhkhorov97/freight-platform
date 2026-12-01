@@ -3,6 +3,7 @@ import { formatDateTime, formatKg } from "./format";
 import { errorMessage, isUnauthenticated } from "./graphql";
 import {
   confirmMatch,
+  declineMatch,
   listMatchDetails,
   withdrawMatchConfirmation,
 } from "./matches";
@@ -15,13 +16,41 @@ type ListState =
   | { state: "ready"; matches: MatchDetail[] }
   | { state: "error"; message: string };
 
-type Tone = "final" | "action" | "wait";
+type Tone = "final" | "action" | "wait" | "closed";
+
+type Action = "confirm" | "withdraw" | "decline";
+
+const actions: Record<
+  Action,
+  {
+    run: (token: string, id: string) => Promise<Match>;
+    label: string;
+    busyLabel: string;
+  }
+> = {
+  confirm: { run: confirmMatch, label: "Confirm", busyLabel: "Confirming…" },
+  withdraw: {
+    run: withdrawMatchConfirmation,
+    label: "Withdraw",
+    busyLabel: "Withdrawing…",
+  },
+  decline: { run: declineMatch, label: "Decline", busyLabel: "Declining…" },
+};
 
 /** Describes where a match stands, from the viewer's side. */
 function matchStatus(
   match: MatchDetail,
   role: UserRole,
 ): { label: string; tone: Tone } {
+  if (match.declinedBy) {
+    const by =
+      match.declinedBy === role
+        ? "you"
+        : match.declinedBy === "Driver"
+          ? "driver"
+          : "shipper";
+    return { label: `Declined by ${by}`, tone: "closed" };
+  }
   if (match.isFinal) return { label: "Confirmed", tone: "final" };
   const driver = match.driverConfirmedAt !== null;
   const shipper = match.shipperConfirmedAt !== null;
@@ -60,11 +89,17 @@ export function MatchesPage({
 }) {
   const [list, setList] = useState<ListState>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
-  // Only one confirmation awaits "Yes" at a time, and only one request is in
-  // flight at a time.
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const busy = busyId !== null;
+  // Confirm and Decline are final steps, so they ask "Yes" first. Only one
+  // row asks at a time, and only one request is in flight at a time.
+  const [asking, setAsking] = useState<{
+    id: string;
+    action: "confirm" | "decline";
+  } | null>(null);
+  const [running, setRunning] = useState<{
+    id: string;
+    action: Action;
+  } | null>(null);
+  const busy = running !== null;
   const [rowError, setRowError] = useState<{
     id: string;
     message: string;
@@ -101,15 +136,12 @@ export function MatchesPage({
     );
   }
 
-  async function runAction(
-    id: string,
-    action: (token: string, id: string) => Promise<Match>,
-  ) {
-    setBusyId(id);
+  async function runAction(id: string, action: Action) {
+    setRunning({ id, action });
     setRowError(null);
     try {
-      applyUpdated(await action(token, id));
-      setPendingId(null);
+      applyUpdated(await actions[action].run(token, id));
+      setAsking(null);
     } catch (error) {
       if (isUnauthenticated(error)) {
         onSessionEnded();
@@ -117,7 +149,7 @@ export function MatchesPage({
       }
       setRowError({ id, message: errorMessage(error) });
     } finally {
-      setBusyId(null);
+      setRunning(null);
     }
   }
 
@@ -129,7 +161,8 @@ export function MatchesPage({
           <p className="muted">
             {summaries[role]} A match is final once the driver and the shipper
             have both confirmed; until then, either side can withdraw its
-            confirmation. A final match cannot be withdrawn.
+            confirmation or decline the match. A final match is binding, and a
+            declined match is closed for both sides.
           </p>
         </div>
       </div>
@@ -220,58 +253,83 @@ export function MatchesPage({
                       <td>{trip ? formatDateTime(trip.departureAt) : "—"}</td>
                       {canConfirm && (
                         <td className="cell-action">
-                          {status.tone === "action" &&
-                            (pendingId === match.id ? (
-                              <span className="confirm-ask">
-                                <button
-                                  className="button button--small"
-                                  onClick={() =>
-                                    void runAction(match.id, confirmMatch)
-                                  }
-                                  disabled={busy}
-                                >
-                                  {busy ? "Confirming…" : "Yes, confirm"}
-                                </button>
-                                <button
-                                  className="button button--ghost button--small"
-                                  onClick={() => {
-                                    setPendingId(null);
-                                    setRowError(null);
-                                  }}
-                                  disabled={busy}
-                                >
-                                  Cancel
-                                </button>
-                              </span>
-                            ) : (
+                          {asking?.id === match.id ? (
+                            <span className="confirm-ask">
                               <button
-                                className="button button--small"
+                                className={
+                                  asking.action === "decline"
+                                    ? "button button--danger button--small"
+                                    : "button button--small"
+                                }
+                                onClick={() =>
+                                  void runAction(match.id, asking.action)
+                                }
+                                disabled={busy}
+                              >
+                                {running?.id === match.id
+                                  ? actions[asking.action].busyLabel
+                                  : `Yes, ${asking.action}`}
+                              </button>
+                              <button
+                                className="button button--ghost button--small"
                                 onClick={() => {
-                                  setPendingId(match.id);
+                                  setAsking(null);
                                   setRowError(null);
                                 }}
                                 disabled={busy}
-                                aria-label={`Confirm match: ${routeLabel}`}
                               >
-                                Confirm
+                                Cancel
                               </button>
-                            ))}
-                          {status.tone === "wait" && (
-                            <button
-                              className="button button--ghost button--small"
-                              onClick={() =>
-                                void runAction(
-                                  match.id,
-                                  withdrawMatchConfirmation,
-                                )
-                              }
-                              disabled={busy}
-                              aria-label={`Withdraw confirmation: ${routeLabel}`}
-                            >
-                              {busyId === match.id
-                                ? "Withdrawing…"
-                                : "Withdraw"}
-                            </button>
+                            </span>
+                          ) : (
+                            (status.tone === "action" ||
+                              status.tone === "wait") && (
+                              <span className="confirm-ask">
+                                {status.tone === "action" ? (
+                                  <button
+                                    className="button button--small"
+                                    onClick={() => {
+                                      setAsking({
+                                        id: match.id,
+                                        action: "confirm",
+                                      });
+                                      setRowError(null);
+                                    }}
+                                    disabled={busy}
+                                    aria-label={`Confirm match: ${routeLabel}`}
+                                  >
+                                    Confirm
+                                  </button>
+                                ) : (
+                                  <button
+                                    className="button button--ghost button--small"
+                                    onClick={() =>
+                                      void runAction(match.id, "withdraw")
+                                    }
+                                    disabled={busy}
+                                    aria-label={`Withdraw confirmation: ${routeLabel}`}
+                                  >
+                                    {running?.id === match.id
+                                      ? actions.withdraw.busyLabel
+                                      : actions.withdraw.label}
+                                  </button>
+                                )}
+                                <button
+                                  className="button button--ghost button--small"
+                                  onClick={() => {
+                                    setAsking({
+                                      id: match.id,
+                                      action: "decline",
+                                    });
+                                    setRowError(null);
+                                  }}
+                                  disabled={busy}
+                                  aria-label={`Decline match: ${routeLabel}`}
+                                >
+                                  Decline
+                                </button>
+                              </span>
+                            )
                           )}
                           {rowError?.id === match.id && (
                             <p className="error error--inline" role="alert">
