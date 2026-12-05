@@ -168,4 +168,24 @@ export class MatchesService {
     }
     return this.repository.findOneByOrFail({ id });
   }
+
+  /**
+   * Saves matcher proposals as unconfirmed matches. A trip/load pair that
+   * already has a row (open, confirmed or declined) is left untouched, so
+   * repeated runs and declined pairs are never re-proposed. Returns the
+   * number of new rows.
+   */
+  async saveProposals(
+    proposals: readonly { tripId: string; loadId: string }[],
+  ): Promise<number> {
+    if (proposals.length === 0) return 0;
+    const result = await this.repository
+      .createQueryBuilder()
+      .insert()
+      .into(Match)
+      .values(proposals.map(({ tripId, loadId }) => ({ tripId, loadId })))
+      .orIgnore()
+      .execute();
+    return result.identifiers.filter(Boolean).length;
+  }
 }

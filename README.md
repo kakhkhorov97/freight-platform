@@ -411,7 +411,9 @@ retry. Avoid putting credentials or personal details in job data.
 
 This batch processes supplied snapshots. Reading open database records, periodic
 scheduling, and saving proposals belong to the following integration steps.
-A queue result does not reserve a trip/load or confirm a match. Multiple worker
+`MatchesService.saveProposals` stores proposed pairs as unconfirmed matches,
+skipping any trip/load pair that already has a row (including declined ones);
+nothing calls it yet. A queue result does not reserve a trip/load or confirm a match. Multiple worker
 processes may run in parallel; concurrency is not a database reservation lock.
 
 Run `npm test` for payload and processor tests. Run `npm run test:queue` with
