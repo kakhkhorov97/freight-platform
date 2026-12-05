@@ -411,6 +411,12 @@ retry. Avoid putting credentials or personal details in job data.
 
 This batch processes supplied snapshots. Reading open database records, periodic
 scheduling, and saving proposals belong to the following integration steps.
+`buildSnapshot` (`apps/api/src/matching/snapshot.ts`) turns open trips and loads
+into candidate pairs through the OSRM estimator, skipping overweight or
+non-overlapping pairs and unroutable ones. Reliability is a placeholder 1 and
+the price gap 0 until the database holds that data; use zero weights for those
+terms. `readOpenRecords` (`open-records.ts`) loads up to 50 trips and 50 loads that are
+not past their deadline and have no final match, soonest deadline first.
 `MatchesService.saveProposals` stores proposed pairs as unconfirmed matches,
 skipping any trip/load pair that already has a row (including declined ones);
 nothing calls it yet. A queue result does not reserve a trip/load or confirm a match. Multiple worker
